@@ -1,0 +1,277 @@
+=== PAGE 1 ===
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION EXECUTION MANUAL
+CONFIDENTIAL ── FOR LIVE DEMO / PRODUCTION TESTING ONLYPage 1
+METATRADER 5 ARCHITECTURE
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION IMPLEMENTATION PLAYBOOK & SINGLE-ACCOUNT RISK ARCHITECTURE
+EXECUTIVE SUMMARY: This playbook outlines the complete technical specifications and structural safeguards
+required to execute a 10-bot, uncorrelated quantitative portfolio on a single, highly capitalized MetaTrader 5 (MT5)
+account. By deploying a 'Darwinian Multi-Bot Framework,' we create a live forward-testing arena where diverse
+market-regime strategies compete side-by-side. The primary goal is to identify robust, positive-expectancy systems
+under real-time spread, slippage, and execution conditions, subsequently pruning underperforming systems. This
+approach eliminates backtesting bias and verifies execution safety under a unified capital structure.
+1. THE DARWINIAN ARENA SINGLE-ACCOUNT ARCHITECTURE
+Running 10 concurrent systems on a single trading terminal is a powerful forward-testing methodology, but it
+introduces significant execution conflicts that must be programmatically resolved. To ensure performance metrics
+remain untainted and isolated, the MT5 terminal must be configured with three strict overlays:
+• Mandatory MT5 Hedging Mode: Unlike 'Netting' accounts which merge overlapping orders, a Hedging Mode
+account is strictly required. This allows Bot 2 to hold an active BUY position while Bot 4 holds an active SELL
+position on XAU/USD simultaneously. If netting were active, the terminal would physically close the positions,
+completely corrupting the trade logs and win-rate calculations of both systems.
+• Strict Magic Number Segregation: To evaluate each system on its own merit, every bot must stamp its orders
+with a unique Magic Number allocated from 1001 to 1010. The dashboard relies entirely on these IDs to isolate
+floating drawdowns, P&L;, and trade frequency per strategy, preventing execution crossover.
+• Intentional Deactivation of Anti-Cannibalism: In a standard single-bot setup, the 'Anti-Cannibalism Guard'
+prevents overlapping trades on a single asset. However, in this Darwinian Arena, Anti-Cannibalism is
+intentionally DISABLED. Because the 10 bots represent distinct systems operating on different timeframes and
+indicators, they must run with complete autonomy. While this occasionally creates 'synthetic hedges' (e.g., Bot 2
+buying and Bot 4 selling at the same level, which cancels out market risk but incurs spread costs), it provides the
+only true, undistorted picture of each bot's independent setup logic.
+• Infinite Capital Allocation: To ensure that a temporary drawdown in one strategy (such as a Martingale recovery
+run on Bot 6) does not share and choke the margin required for another bot's clean breakout entry, the demo
+account is provisioned with excessive, virtually unlimited capital. This isolates the systems from margin-call
+interference.
+2. THE MATHEMATICAL DANGER OF 'TRADE CHOKING'
+In live trading, a common beginner error is trying to 'protect capital' by introducing tight trailing stops or premature
+breakeven triggers. While this feels emotionally comforting, it is mathematically devastating to systems configured
+with high reward-to-risk (R:R) targets of 2.10x to 3.20x (such as Bots 4, 5, and 7).
+
+=== PAGE 2 ===
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION EXECUTION MANUAL
+CONFIDENTIAL ── FOR LIVE DEMO / PRODUCTION TESTING ONLYPage 2
+METATRADER 5 ARCHITECTURE
+THE MATHEMATICAL PROOF OF EXPECTANCY DECAY:
+Consider a trend-following system (e.g., Bot 4: Opening Range Breakout) with a 2.50 R:R target and a baseline 40%
+win rate. Its mathematical expectancy (per unit of risk) is highly positive:
+Expectancy = (0.40 * 2.5) - (0.60 * 1.0) = +0.40 R
+If you enable a tight breakeven trigger (e.g., moving SL to entry plus commission once price reaches +1.0 R), gold's
+high-volatility reversals ('wicks') will prematurely stop out 20% of your trades at exactly $0. Furthermore, a tight trailing
+stop might choke another 10% of trades early at a minor +0.50 R profit. This leaves only 10% of trades to hit the full +2.50
+R target:
+Choked Expectancy = (0.10 * 2.5) + (0.10 * 0.5) + (0.20 * 0.0) - (0.60 * 1.0) = -0.30 R
+By defensively 'managing' the active trades, you have mathematically flipped a highly profitable system into a guaranteed
+money-loser. For trend-following and breakout bots, the optimal performance setting is a pure 'Set and Forget'
+execution.
+3. SYSTEM-WIDE AUTOMATED SAFEGUARDS
+To protect the master account from a catastrophic black-swan event, the trading engine runs three global,
+microstructural overlays that override individual bot behaviors when portfolio thresholds are breached:
+• Portfolio Volatility Circuit Breaker: The engine continuously calculates the total portfolio floating drawdown
+relative to peak account equity. If drawdown hits a 10% Soft Cut, all new entry signals across all 10 bots are
+frozen. If drawdown reaches a 15% Hard Circuit Breaker, the engine sends immediate CLOSE_ALL market
+orders to liquidate every active ticket across all magic numbers, freezing the entire trading suite for 24 hours.
+• Spread and Slippage Gating: Prior to executing any trade, the bot pings the broker's order book. If the current
+spread exceeds 2.5x the 30-day Simple Moving Average (SMA) of the spread, execution is immediately
+aborted. This blocks entries during news releases or rollover periods, preventing toxic fills.
+• Dynamic Correlation and Position Limits: To prevent the terminal from stacking correlated risk (e.g., all bots
+long on Gold simultaneously during a macro event), the aggregate directional bias on a single underlying asset is
+strictly capped at 3.0 net lots. If the net exposure exceeds this limit, any additional entry in that same direction is
+blocked.
+
+=== PAGE 3 ===
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION EXECUTION MANUAL
+CONFIDENTIAL ── FOR LIVE DEMO / PRODUCTION TESTING ONLYPage 3
+METATRADER 5 ARCHITECTURE
+4. COMPREHENSIVE STRATEGY CONFIGURATION MATRIX
+Below are the complete mathematical formulations, indicator configurations, and risk parameters for all 10 competing
+quantitative bots. This represents the ultimate 'On Steroids' implementation framework.
+Bot 1001: Cointegrated Pairs Arbitrage (Mean-Reversion)
+Core Logic & Formula: Exploits temporary price divergence between highly cointegrated assets (XAU/USD and
+XAG/USD) using a 200-period rolling OLS regression. The hedge ratio (beta) is dynamically updated via a Kalman
+Filter.
+Spread_t = ln(P_XAU) - beta * ln(P_XAG)
+Z-Score_t = (Spread_t - Mean_Spread_200) / StdDev_Spread_200
+Entry Trigger: Enters long spread (Buy XAU, Short beta * XAG) when Z-Score <= -2.0. Enters short spread when
+Z-Score >= 2.0.
+Stop Loss & Take Profit: Take Profit is set at Z-Score = 0.0. Hard Stop Loss is triggered if Z-Score hits +/- 3.5 or if
+the Augmented Dickey-Fuller (ADF) test cointegration p-value exceeds 0.05 (signaling a structural break in
+correlation).
+Bot 1002: Asian Range VWAP Fader (Low-Volatility Mean-Reversion)
+Core Logic & Formula: Fades speculative sweeps outside the Asian Session range (22:00 to 06:00 UTC) back to
+the session VWAP.
+VWAP = sum(P * V) / sum(V) | Tick Velocity = Ticks_Candle / SMA_20(Ticks)
+Entry Trigger: Price sweeps the High/Low of the initial 2-hour Asian range, touching outside the 2.0 Standard
+Deviation VWAP band, only if the breakout candle Tick Velocity is < 40% of the 20-candle average (confirming a
+low-volume, exhaustible breakout).
+Stop Loss & Take Profit: Stop Loss is placed at 1.5x M15 ATR beyond the local session High/Low. Take Profit is
+placed exactly on the Daily VWAP line. A mandatory time cut executes a hard close on all remaining positions at
+07:30 UTC.
+Bot 1003: 3-SD Bollinger / RSI Squeeze (Extreme Overextension)
+Core Logic & Formula: Standard 2-SD Bollinger Bands enclose ~95.4% of price action. Expanding the bands to 3.0
+Standard Deviations encloses ~99.7% of all moves, creating an extreme mean-reversion boundary.
+Entry Trigger: Enters Short when an M15 candle closes above the 3-SD Upper Band and RSI_14 is > 90. Enters
+Long when an M15 candle closes below the 3-SD Lower Band and RSI_14 is < 10. The entry is gated by an ADX_14
+filter which must be < 25 (confirming a range environment and blocking entries during strong trends).
+Stop Loss & Take Profit: Stop Loss is set to 1.0x H1 ATR beyond the trigger candle extreme. Take Profit targets the
+central 20-period SMA line.
+Bot 1004: Opening Range Breakout (High-Volatility Trend Initiation)
+Core Logic & Formula: Capitalizes on the massive liquidity and directional momentum generated at major session
+opens (London 08:00 UTC and New York 13:30 UTC). Marks the high/low range of the first 15 minutes.
+Entry Trigger: Enters long on an M5 candle close above the opening range high, or short on an M5 close below the
+range low, only if the breakout volume is >= 150% of the 20-period volume SMA (Volume Confirmation Filter).
+Stop Loss & Take Profit: Stop Loss is placed at the range midpoint (50% distance). Take Profit is set at a fixed, high
+R:R of 2.50x to 3.00x. A trailing stop of 1.5x M5 ATR is activated only after price moves +1.50 R in profit.
+
+=== PAGE 4 ===
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION EXECUTION MANUAL
+CONFIDENTIAL ── FOR LIVE DEMO / PRODUCTION TESTING ONLYPage 4
+METATRADER 5 ARCHITECTURE
+Bot 1005: Fair Value Gap Liquidity Sweep (Trend Continuation)
+Core Logic & Formula: Targets institutional trend continuation by buying/selling the retest of a 3-candle Fair Value
+Gap (FVG), which represents a major liquidity imbalance on the M5/M15 charts.
+Bullish FVG = Candle 3 Low - Candle 1 High > 0
+Entry Trigger: The macro filter requires the H4 EMA(50) slope to confirm trend direction. The bot waits for price to
+sweep minor swing liquidity, and then executes a limit entry inside the FVG in alignment with the H4 EMA trend.
+Stop Loss & Take Profit: Stop Loss is placed 2 ticks below the swing extreme of the liquidity sweep candle. Take
+Profit targets the opposing structural swing high/low for an un-choked target of 2.10x to 2.50x R.
+
+=== PAGE 5 ===
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION EXECUTION MANUAL
+CONFIDENTIAL ── FOR LIVE DEMO / PRODUCTION TESTING ONLYPage 5
+METATRADER 5 ARCHITECTURE
+Bot 1006: Dynamic Grid / Martingale (Filtered Low-Volatility Sideways)
+Core Logic & Formula: Capitalizes on tight consolidations by deploying a multi-tier grid basket. To prevent
+catastrophic trend-runout blowout, this grid uses dynamic spacing and a momentum filter.
+Grid Step = max(25 pips, 2.5 * ATR_60(H1)) | Lot Sizing_k = Base Lot * 1.30^k (where k <= 4)
+Entry Trigger: Gated by higher-timeframe momentum: only opens Grid Buys if H4 RSI is <= 30; opens Grid Shorts
+only if H4 RSI is >= 70. Max basket depth is strictly capped at a maximum of 4 position tiers.
+Stop Loss & Take Profit: Take Profit is set at the basket's weighted average cost basis plus a positive breakeven
+offset (+0.5x H1 ATR). Hard Equity Stop Loss: Automatically liquidates the entire grid basket if the dedicated floating
+drawdown reaches 15% of the allocated capital.
+Bot 1007: EMA Trend-Following Breakout (Strong Structural Trends)
+Core Logic & Formula: Designed to capture fat-tailed trend runs by vertically aligning multi-timeframe moving
+averages.
+Alignment = EMA_20 > EMA_50 > EMA_200 (Bullish)
+Entry Trigger: Enters long when EMAs are vertically aligned on H1/H4 and price breaks above a 10-day structural
+resistance. Enters short on reverse alignment and a structural support breakdown.
+Stop Loss & Take Profit: Take Profit is completely disabled to ride open-ended trends (aiming for 3.0x to 5.0x R
+runs). Stop Loss is placed behind the active H1 EMA_50 line. It utilizes a dynamic 2.0x H1 ATR trailing band to lock in
+profit.
+Bot 1008: Volume Delta Absorption (Institutional Order Book Exhaustion)
+Core Logic & Formula: Identifies price levels where institutional limit orders are absorbing large market orders,
+signaling immediate exhaustion and reversal.
+CVD_t = sum(Volume_Ask - Volume_Bid) | Absorption Trigger = Delta CVD >= mean_CVD + 3.0 * sigma_CVD
+Entry Trigger: Price must be testing a verified 3-day Support or Resistance level. Enters Buy when a positive CVD
+absorption spike is recorded on negative delta while the price candle range remains flat (<= 0.3x ATR), indicating
+sellers are exhausted.
+Stop Loss & Take Profit: Stop Loss is placed tightly at 0.5x ATR below the support floor. Take Profit targets the
+opposing Volume Point of Control (POC) or Session VWAP (2.00x to 2.50x R).
+Bot 1009: Mean-Reverting Keltner Channel (Steady-State Oscillations)
+Core Logic & Formula: Targets rapid mean-reversion snaps from outer Keltner bands during low-volatility regimes.
+Keltner Bands = EMA_20(P) +/- 2.5 * ATR_14
+Entry Trigger: ADX_14 must be < 20 to verify a steady-state, non-trending regime. Enters when price touches the
+outer 2.5 ATR band and prints a clear reversal pattern (Pin Bar or Engulfing candle) on the M15 price chart.
+Stop Loss & Take Profit: Stop Loss is set to 1.0x ATR beyond the extreme of the entry candle. Take Profit is
+achieved on a full touch of the central EMA_20 line.
+
+=== PAGE 6 ===
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION EXECUTION MANUAL
+CONFIDENTIAL ── FOR LIVE DEMO / PRODUCTION TESTING ONLYPage 6
+METATRADER 5 ARCHITECTURE
+Bot 1010: Session Gap-Fill Reversion (Opening Imbalances)
+Core Logic & Formula: Capitalizes on the high statistical probability of price filling opening vacuums created during
+daily rollovers or weekend session gaps.
+Gap Size = |P_Open_Session - P_Close_Prior|
+Entry Trigger: Executes within the first 30 minutes of the daily market open. The gap must be >= 5.0 pips and <=
+1.5% of total asset value (filtering out black-swan gaps). Enters when the first M30 candle closes in the direction of
+the prior session's close, confirming the gap-fill movement.
+Stop Loss & Take Profit: Stop Loss is placed at the extreme peak/trough of the daily opening price. Take Profit is
+placed exactly at the prior session's closing price.
+
+=== PAGE 7 ===
+XAU/USD MULTI-BOT DARWINIAN ARENA
+PRODUCTION EXECUTION MANUAL
+CONFIDENTIAL ── FOR LIVE DEMO / PRODUCTION TESTING ONLYPage 7
+METATRADER 5 ARCHITECTURE
+5. DARWINIAN EVALUATION & FILTERING FRAMEWORK
+To transition this multi-bot arena into a 'mathematically correct money-minting system,' the bots must be evaluated
+strictly on cold statistical metrics. After every 50 trades executed per bot (isolated by magic number), the master
+engine runs three quantitative tests to determine whether to keep a bot active, pause it, or shut it down:
+• Mathematical Expectancy (R-value): Expectancy represents the average amount of risk units (R) won or lost per
+trade. It is calculated as: Expectancy = (W * R) - (1 - W), where W is the Win Rate and R is the Payoff Ratio. Any
+bot that yields an Expectancy > 0 R remains active. If Expectancy is <= 0 R, the bot is immediately switched off.
+• Dynamic Fractional Kelly Sizing: The engine recalculates the position sizing multiplier for active bots using the
+Fractional Kelly formula: f* = (W * R - (1 - W)) / R. If f* is <= 0, the bot is throttled to the absolute minimum lot size
+(0.01 micro-lots) or disabled entirely. Bots with high positive expectancies are dynamically scaled up to optimize
+compounding.
+• Profit Factor Thresholds: The Profit Factor is defined as Gross Profits / Gross Losses. The target baseline for the
+overall portfolio is >= 1.40. If any individual bot's Profit Factor falls below 1.15, its execution is paused for
+parameter re-optimization.
+• 99% Loss-Streak Confidence Limit: Mean-reverting bots (e.g., Bots 3, 9, 10) have a high win rate but are
+vulnerable to extended trends. The engine monitors consecutive losses. If a mean-reverting bot exceeds its
+maximum statistical loss streak, it indicates a structural shift in the market regime; the bot is immediately halted to
+preserve portfolio equity.
+6. MASTER STRATEGY SUMMARY REFERENCE TABLE
+Bot ID
+Strategy Name
+Timefra
+me
+Regime Type
+Risk /
+Trade
+Key Safegard / Filter
+1001
+Pairs Arbitrage
+H1
+Correlated Mean-Rev
+1.0%
+ADF Test p-value < 0.05
+1002
+Asian VWAP Fader
+M15
+Low-Vol Mean-Rev
+1.0%
+Tick Velocity < 40% & Time Cut
+1003
+3-SD Bollinger / RSI
+M15/H1
+Exhaustion Mean-Rev
+1.0%
+ADX < 25 Trend Block Filter
+1004
+Opening Range Break
+M5
+Volatility Trend
+1.5%
+Volume Breakout >= 150% SMA
+1005
+FVG Liquidity Sweep
+M5/M15
+Trend Continuation
+1.0%
+H4 EMA(50) Slope Trend Gate
+1006
+Filtered Grid/Mart.
+H1
+Low-Vol Sideways
+Dynamic
+H4 RSI Limits & 15% Hard SL
+1007
+EMA Trend Breakout
+H1/H4
+Strong Structural Trend
+1.0%
+EMA Alignment & No Fixed TP
+1008
+Vol Delta Absorption
+M5
+Order Book Exhaustion
+1.0%
+CVD Delta Spike >= +3 Sigma
+1009
+Keltner Channel Rev.
+M15
+Steady-State Osc.
+1.0%
+ADX < 20 Range Confirmation
+1010
+Session Gap Reversion
+M30
+Rollover Imbalance
+1.0%
+Gap Size <= 1.5% Asset Value

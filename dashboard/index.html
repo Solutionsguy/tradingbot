@@ -1,0 +1,2090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XAU/USD Multi-Bot Quantitative Suite</title>
+  <link rel="stylesheet" href="/static/style.css?v=20260825_layout_fix" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<!-- ═══════════════════════════ HEADER ═══════════════════════════ -->
+<header class="header">
+  <div class="header-left">
+    <span class="logo">⚡ XAU/USD Engine</span>
+    <span class="symbol-badge">XAUUSD</span>
+      <span id="trading-mode-badge" class="symbol-badge" style="display:none; background:#f59e0b; color:#000;">PAPER</span>
+      <button id="btn-paper-reset" onclick="resetPaper()" style="display:none; background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:9px; font-weight:900; cursor:pointer; text-transform:uppercase;">Reset</button>
+    
+    <div class="account-selector-wrap">
+      <select id="account-select" onchange="switchAccount(this.value)">
+        <!-- Populated dynamically -->
+      </select>
+      <span id="account-type-badge" class="acc-badge demo">DEMO</span>
+      <button class="btn-acc-settings" onclick="openAccountModal()" title="Manage Account Credentials">⚙ Accounts</button>
+    </div>
+  </div>
+  
+  <div class="header-center">
+    <span id="server-time" class="server-time">--:--:-- Broker Time</span>
+  </div>
+  
+  <div class="header-right">
+    <span id="ws-dot" class="ws-dot disconnected"></span>
+    <span id="ws-label" class="ws-label">Connecting...</span>
+  </div>
+</header>
+
+<!-- ══════════════════ CONTINUOUS LIVE ACCOUNT FEED ══════════════════ -->
+<div class="live-feed-strip">
+  <div class="feed-item">
+    <span class="f-label">Balance</span>
+    <span class="f-val" id="feed-balance">$0.00</span>
+  </div>
+  <div class="feed-item">
+    <span class="f-label">Equity</span>
+    <span class="f-val" id="feed-equity">$0.00</span>
+  </div>
+  <div class="feed-item">
+    <span class="f-label">Floating P&amp;L</span>
+    <span class="f-val pnl-val" id="feed-floating">$0.00</span>
+  </div>
+  <div class="feed-item">
+    <span class="f-label">Used Margin</span>
+    <span class="f-val" id="feed-margin">$0.00</span>
+  </div>
+  <div class="feed-item">
+    <span class="f-label">Free Margin</span>
+    <span class="f-val" id="feed-free-margin">$0.00</span>
+  </div>
+  <div class="feed-item">
+    <span class="f-label">Margin Level</span>
+    <span class="f-val" id="feed-margin-level">0.0%</span>
+  </div>
+  <div class="feed-item">
+    <span class="f-label">Realized P&amp;L</span>
+    <span class="f-val pnl-val" id="feed-realized">$0.00</span>
+  </div>
+  <div class="feed-item">
+    <span class="f-label">Open Trades</span>
+    <span class="f-val" id="feed-open-count">0</span>
+  </div>
+</div>
+
+<!-- ══════════════════ GLOBAL CONFIGURATION DRAWER ══════════════════ -->
+<div class="section-card global-config-box">
+  <div class="section-header" onclick="togglePanel('global-cfg-body', 'global-cfg-arrow')">
+    <div class="sec-title">
+      <span>🌐 Universal / Global Parameters (Shared Base Environment)</span>
+    </div>
+    <span id="global-cfg-arrow" class="arrow">▶</span>
+  </div>
+  <div class="panel-body" id="global-cfg-body" style="display:none;">
+    <div class="config-grid">
+      <div class="input-group">
+        <label>Trading Symbol</label>
+        <input type="text" id="gcfg-symbol" value="XAUUSD" />
+      </div>
+      <div class="input-group">
+        <label>Account Equity Cap ($)</label>
+        <input type="number" id="gcfg-acct-cap" step="10" />
+      </div>
+      <div class="input-group">
+        <label>Global Spread Limit (Pips)</label>
+        <input type="number" id="gcfg-spread-cap" step="0.1" />
+      </div>
+      <div class="input-group">
+        <label>Enforce Broker Server Trading Hours</label>
+        <select id="gcfg-time-filter">
+          <option value="true">True (Active between Start/End Hours)</option>
+          <option value="false">False (24/7 Unrestricted)</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Trading Window Start (Broker Hour)</label>
+        <input type="number" id="gcfg-start-hour" min="0" max="23" />
+      </div>
+      <div class="input-group">
+        <label>Trading Window End (Broker Hour)</label>
+        <input type="number" id="gcfg-end-hour" min="0" max="23" />
+      </div>
+      <div class="input-group">
+        <label>Anti-Cannibalism Guard</label>
+        <select id="gcfg-anti-cannibalism">
+          <option value="true">Enabled (Blocks Duplicate Direction Nearby)</option>
+          <option value="false">Disabled (Independent Entries)</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Anti-Cannibalism Min Distance (Pts)</label>
+        <input type="number" id="gcfg-anti-cannibalism-dist" step="0.5" />
+      </div>
+      <div class="input-group">
+        <label>Basket Target Profit Guard</label>
+        <select id="gcfg-basket-tp-enable">
+          <option value="true">Enabled (Close all when target hit)</option>
+          <option value="false">Disabled</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Basket Target Profit ($)</label>
+        <input type="number" id="gcfg-basket-tp-target" step="0.5" min="0.1" />
+      </div>
+      <div class="input-group">
+        <label>Trailing Basket Profit Lock</label>
+        <select id="gcfg-basket-trail-enable">
+          <option value="true">Enabled (Lock % of peak profit)</option>
+          <option value="false">Disabled</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Trailing Lock Ratio (%)</label>
+        <input type="number" id="gcfg-basket-trail-lock-pct" step="5" min="1" max="99" />
+      </div>
+      <div class="input-group">
+        <label>Trailing Lock Distance ($)</label>
+        <input type="number" id="gcfg-basket-trail-distance" step="0.5" min="0.1" />
+      </div>
+      <div class="input-group">
+        <label>Dynamic SL Loss Compression</label>
+        <select id="gcfg-dynamic-sl-enable" onchange="updatePtsUsdCalculator()">
+          <option value="true">Enabled (Tightens SL on High Recovery Steps)</option>
+          <option value="false">Disabled (Fixed Distance across Steps)</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>SL Compression Exponent (γ)</label>
+        <input type="number" id="gcfg-sl-comp-exp" step="0.05" min="0.1" max="1.5" oninput="updatePtsUsdCalculator()" />
+      </div>
+      <div class="input-group">
+        <label>Min Safe SL Noise Floor (Pts)</label>
+        <input type="number" id="gcfg-min-sl-dist" step="0.1" min="0.5" oninput="updatePtsUsdCalculator()" />
+      </div>
+    </div>
+
+    <!-- Live Points to USD Translation & Loss Protection Calculator -->
+    <div style="margin-top:14px; padding:12px; background:rgba(15,23,42,0.7); border:1px solid rgba(56,189,248,0.25); border-radius:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span style="font-weight:bold; color:#38bdf8; font-size:12px;">📊 XAU/USD Points to USD Loss Translation &amp; Step Matrix</span>
+        <span style="font-size:10px; color:#94a3b8; font-family:monospace;">1.0 Pt = $1.00 per 0.01 Lot (100 oz)</span>
+      </div>
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:8px; margin-bottom:10px;">
+        <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; border:1px solid rgba(255,255,255,0.05);">
+          <label style="display:block; font-size:9px; color:#94a3b8; margin-bottom:2px;">Test Distance (Pts):</label>
+          <input type="number" id="calc-pts-input" value="4.0" step="0.5" min="0.1" style="width:100%; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:4px; padding:3px 6px; font-size:11px;" oninput="updatePtsUsdCalculator()" />
+        </div>
+        <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; border:1px solid rgba(255,255,255,0.05);">
+          <label style="display:block; font-size:9px; color:#94a3b8; margin-bottom:2px;">Base Lot (Step 1):</label>
+          <input type="number" id="calc-lot-input" value="0.01" step="0.01" min="0.01" style="width:100%; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:4px; padding:3px 6px; font-size:11px;" oninput="updatePtsUsdCalculator()" />
+        </div>
+        <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; border:1px solid rgba(255,255,255,0.05);">
+          <label style="display:block; font-size:9px; color:#94a3b8; margin-bottom:2px;">Martingale Multiplier:</label>
+          <input type="number" id="calc-mart-input" value="1.4" step="0.1" min="1.0" style="width:100%; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:4px; padding:3px 6px; font-size:11px;" oninput="updatePtsUsdCalculator()" />
+        </div>
+      </div>
+      <div id="calc-matrix-output" style="font-size:11px; font-family:monospace; color:#cbd5e1; overflow-x:auto;">
+        <!-- Dynamically generated step table -->
+      </div>
+    </div>
+    <div class="cfg-save-row">
+      <button class="btn-save" onclick="saveGlobalConfig()">💾 Save Global Variables</button>
+      <span class="save-feedback" id="global-cfg-msg"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ BOT CARDS GRID ═══════════════════════ -->
+<main class="bots-grid">
+
+  <!-- BOT 1 -->
+  <div class="bot-card" id="card-1">
+    <div class="card-header">
+      <div class="card-title-row">
+        <span class="bot-num">01</span>
+        <div>
+          <div class="bot-name" style="display:flex; align-items:center; gap:6px;">
+            Breakout Trend
+            <button class="btn-info-icon" onclick="openBotInfoModal(1)" title="Bot 1 Strategy Architecture &amp; Mechanics">ℹ️ Info</button>
+          </div>
+          <span class="strategy-badge" id="b1-strat-tag">Pure Trend</span>
+        </div>
+      </div>
+      <div class="card-top-actions">
+        <button class="btn-gear" onclick="toggleBotSettings(1)" title="Bot 1 Settings">⚙ Settings</button>
+      </div>
+    </div>
+
+    <!-- Bot 1 Operational Info Drawer -->
+    <div class="bot-info-drawer" id="bot-info-1" style="display:none; background:rgba(15,23,42,0.9); border:1px solid rgba(56,189,248,0.3); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:11px; color:#cbd5e1; line-height:1.45;">
+      <div style="font-weight:bold; color:#38bdf8; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center;">
+        <span>📖 Bot 1: Donchian Structural Breakout &amp; Trailing Trend</span>
+        <span style="font-size:9px; color:#94a3b8; font-family:monospace;">Magic: 202601</span>
+      </div>
+      <p style="margin-bottom:6px;"><strong>Core Concept:</strong> Pure trend-following system without Martingale risk. Enters momentum surges when price breaches N-period structural High/Low (Donchian envelope) during high market volatility.</p>
+      <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; margin-bottom:6px;">
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Signal Trigger:</strong> Close &gt; Highest High (BUY) or Close &lt; Lowest Low (SELL) of last N bars.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Filters:</strong> ADX Trend Strength Filter (&gt;22) + Multi-Timeframe M15 EMA(50) Trend Gate.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Exit &amp; Risk:</strong> Fixed SL at 2.0x M15 ATR, Target TP at 2.1x–3.5x Initial Risk with Dynamic ATR Trailing Stop.</span>
+      </div>
+      <button onclick="openBotInfoModal(1)" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#38bdf8; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;">📖 View Full Deep-Dive Manual</button>
+    </div>
+    
+    <div class="status-row">
+      <span class="status-badge" id="status-1">IDLE</span>
+      <span class="open-trades-badge" id="open-1">0 open</span>
+    </div>
+    
+    <div class="stats-grid-6">
+      <div class="stat">
+        <span class="stat-label">P&amp;L</span>
+        <span class="stat-value pnl-val" id="pnl-1">$0.00</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Win Rate</span>
+        <span class="stat-value" id="wr-1">0%</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">W / L</span>
+        <span class="stat-value" id="wl-1" style="color:#4ade80;">0 / 0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Trades</span>
+        <span class="stat-value" id="trades-1">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Step</span>
+        <span class="stat-value step-val" id="step-1">1</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Stake</span>
+        <span class="stat-value" id="stake-1">$0.50</span>
+      </div>
+    </div>
+    
+    <div class="step-bar-wrap">
+      <div class="step-bar" id="stepbar-1">
+        <div class="step-fill" id="stepfill-1" style="width:20%"></div>
+      </div>
+      <span class="circuit-hits" id="cb-1">CB hits: 0</span>
+    </div>
+    
+    <div class="signal-box">
+      <span class="signal-label">Signal:</span>
+      <span class="signal-text" id="sig-1">—</span>
+    </div>
+    
+    <!-- Bot 1 Granular Settings Drawer -->
+    <div class="bot-settings-drawer" id="bot-settings-1" style="display:none;">
+      <div class="bot-settings-header">🛠 Bot 1 Internal Trading Engine Parameters</div>
+      
+      <div class="settings-subgroup-title">🎯 Risk &amp; Recovery Engine</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Base Stake ($)</label>
+          <input type="number" id="b1-base-stake" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Target R:R Ratio</label>
+          <input type="number" id="b1-target-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Martingale</label>
+          <select id="b1-use-mart">
+            <option value="false">Disabled (Flat Risk)</option>
+            <option value="true">Enabled (Multiplied on Loss)</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Martingale Multiplier</label>
+          <input type="number" id="b1-mart-mult" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Max Recovery Steps</label>
+          <input type="number" id="b1-max-steps" />
+        </div>
+        <div class="b-input">
+          <label>Post-Trade Cooldown (sec)</label>
+          <input type="number" id="b1-cooldown" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🛡️ Trailing Stop &amp; Breakeven Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Dynamic Trailing Stop</label>
+          <select id="b1-trail-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Trailing ATR Multiplier</label>
+          <input type="number" id="b1-trail-mult" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Breakeven Trigger (x Risk)</label>
+          <input type="number" id="b1-be-trigger" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Breakeven Stop</label>
+          <select id="b1-be-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Breakeven Profit Buffer (Pips)</label>
+          <input type="number" id="b1-be-buf" step="0.1" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🎯 Partial Take Profit Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Partial Take Profit</label>
+          <select id="b1-ptp-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Partial TP Trigger (x Risk)</label>
+          <input type="number" id="b1-ptp-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Partial TP Close Vol (%)</label>
+          <input type="number" id="b1-ptp-pct" step="5" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">📊 Strategy Technical Filters</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Breakout Period (Bars)</label>
+          <input type="number" id="b1-bp" />
+        </div>
+        <div class="b-input">
+          <label>ATR Period</label>
+          <input type="number" id="b1-atrp" />
+        </div>
+        <div class="b-input">
+          <label>Max Spread Guard (Pips)</label>
+          <input type="number" id="b1-spread" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable ADX Trend Strength Filter</label>
+          <select id="b1-adx-enable">
+            <option value="true">Enabled (Blocks Choppy Fakeouts)</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>ADX Threshold (Min Strength)</label>
+          <input type="number" id="b1-adx-thresh" step="1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Multi-Timeframe EMA Trend Gate</label>
+          <select id="b1-mtf-enable">
+            <option value="true">Enabled (Only Trade with M15 Trend)</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>M15 Trend EMA Period</label>
+          <input type="number" id="b1-mtf-ema" step="5" />
+        </div>
+      </div>
+      
+      <button class="btn-save-bot" onclick="saveBotConfig(1)">Save Bot 1 Settings</button>
+    </div>
+    
+    <div class="card-actions">
+      <button class="btn-start" id="btn-1" onclick="toggleBot(1)">▶ START</button>
+      <button class="btn-bt-shortcut" onclick="openBacktestForBot(1)">📊 Backtest</button>
+      <button class="btn-close-shortcut" onclick="manualCloseBotTrades(1)" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">✋ Close Trade</button>
+    </div>
+  </div>
+
+  <!-- BOT 2 -->
+  <div class="bot-card" id="card-2">
+    <div class="card-header">
+      <div class="card-title-row">
+        <span class="bot-num">02</span>
+        <div>
+          <div class="bot-name" style="display:flex; align-items:center; gap:6px;">
+            Capped Scalper
+            <button class="btn-info-icon" onclick="openBotInfoModal(2)" title="Bot 2 Strategy Architecture &amp; Mechanics">ℹ️ Info</button>
+          </div>
+          <span class="strategy-badge martingale" id="b2-strat-tag">Tick Scalper</span>
+        </div>
+      </div>
+      <div class="card-top-actions">
+        <button class="btn-gear" onclick="toggleBotSettings(2)" title="Bot 2 Settings">⚙ Settings</button>
+      </div>
+    </div>
+
+    <!-- Bot 2 Operational Info Drawer -->
+    <div class="bot-info-drawer" id="bot-info-2" style="display:none; background:rgba(15,23,42,0.9); border:1px solid rgba(245,158,11,0.3); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:11px; color:#cbd5e1; line-height:1.45;">
+      <div style="font-weight:bold; color:#f59e0b; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center;">
+        <span>📖 Bot 2: Micro-Tick Velocity Scalper with Hard Circuit Breaker</span>
+        <span style="font-size:9px; color:#94a3b8; font-family:monospace;">Magic: 202602</span>
+      </div>
+      <p style="margin-bottom:6px;"><strong>Core Concept:</strong> High-turnover micro-momentum scalper that capitalizes on rapid order flow speed bursts. Features controlled Martingale position scaling on losses with a strict Step-8 Circuit Breaker to prevent account blowout.</p>
+      <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; margin-bottom:6px;">
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Signal Trigger:</strong> Micro-tick velocity spike &gt; baseline threshold with N consecutive ticks in the same direction.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Filters:</strong> Live tick velocity telemetry tracker + hard spread cap guard.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Exit &amp; Risk:</strong> Target R:R 2.5:1 to 3:1. Hard circuit breaker resets recovery upon reaching max step.</span>
+      </div>
+      <button onclick="openBotInfoModal(2)" style="background:rgba(245,158,11,0.15); border:1px solid #f59e0b; color:#f59e0b; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;">📖 View Full Deep-Dive Manual</button>
+    </div>
+    
+    <div class="status-row">
+      <span class="status-badge" id="status-2">IDLE</span>
+      <span class="open-trades-badge" id="open-2">0 open</span>
+    </div>
+    
+    <div class="stats-grid-6">
+      <div class="stat">
+        <span class="stat-label">P&amp;L</span>
+        <span class="stat-value pnl-val" id="pnl-2">$0.00</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Win Rate</span>
+        <span class="stat-value" id="wr-2">0%</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">W / L</span>
+        <span class="stat-value" id="wl-2" style="color:#4ade80;">0 / 0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Trades</span>
+        <span class="stat-value" id="trades-2">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Step</span>
+        <span class="stat-value step-val" id="step-2">1 / 8</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Stake</span>
+        <span class="stat-value" id="stake-2">$0.50</span>
+      </div>
+    </div>
+    
+    <div class="step-bar-wrap">
+      <div class="step-bar" id="stepbar-2">
+        <div class="step-fill" id="stepfill-2" style="width:12.5%"></div>
+      </div>
+      <span class="circuit-hits" id="cb-2">CB hits: 0</span>
+    </div>
+    
+    <!-- Velocity Tracker Telemetry Box -->
+    <div class="velocity-box" style="background:rgba(15,23,42,0.6); border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:8px 10px; margin-top:8px; font-size:11px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <span style="font-weight:bold; color:var(--text-muted); font-size:10px; text-transform:uppercase; letter-spacing:0.5px;">⚡ Tick Velocity Telemetry</span>
+        <span id="v2-status-badge" style="font-size:9px; padding:1px 5px; border-radius:4px; font-weight:bold; background:rgba(255,255,255,0.1); color:#94a3b8;">NORMAL</span>
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+        <div>
+          <span style="color:var(--text-muted); font-size:10px;">Current Speed:</span>
+          <strong id="v2-current" style="color:#38bdf8;">0.0 t/s</strong>
+        </div>
+        <div>
+          <span style="color:var(--text-muted); font-size:10px;">Normal Baseline:</span>
+          <strong id="v2-normal" style="color:#94a3b8;">0.0 t/s</strong>
+        </div>
+        <div>
+          <span style="color:var(--text-muted); font-size:10px;">Highest Peak:</span>
+          <strong id="v2-highest" style="color:#f59e0b;">—</strong>
+        </div>
+        <div>
+          <span style="color:var(--text-muted); font-size:10px;">Peak Timestamp:</span>
+          <strong id="v2-highest-time" style="color:#cbd5e1;">—</strong>
+        </div>
+      </div>
+    </div>
+    
+    <div class="signal-box">
+      <span class="signal-label">Signal:</span>
+      <span class="signal-text" id="sig-2">—</span>
+    </div>
+    
+    <!-- Bot 2 Granular Settings Drawer -->
+    <div class="bot-settings-drawer" id="bot-settings-2" style="display:none;">
+      <div class="bot-settings-header">🛠 Bot 2 Internal Trading Engine Parameters</div>
+      
+      <div class="settings-subgroup-title">🎯 Risk &amp; Recovery Engine</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Base Stake ($)</label>
+          <input type="number" id="b2-base-stake" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Target R:R Ratio</label>
+          <input type="number" id="b2-target-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Martingale</label>
+          <select id="b2-use-mart">
+            <option value="true">Enabled (Multiplied on Loss)</option>
+            <option value="false">Disabled (Flat Risk)</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Martingale Multiplier</label>
+          <input type="number" id="b2-mart-mult" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Max Recovery Steps (Circuit Cap)</label>
+          <input type="number" id="b2-max-steps" />
+        </div>
+        <div class="b-input">
+          <label>Post-Trade Cooldown (sec)</label>
+          <input type="number" id="b2-cooldown" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🛡️ Trailing Stop &amp; Breakeven Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Dynamic Trailing Stop</label>
+          <select id="b2-trail-enable">
+            <option value="false">Disabled</option>
+            <option value="true">Enabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Trailing ATR Multiplier</label>
+          <input type="number" id="b2-trail-mult" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Breakeven Trigger (x Risk)</label>
+          <input type="number" id="b2-be-trigger" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Breakeven Stop</label>
+          <select id="b2-be-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Breakeven Profit Buffer (Pips)</label>
+          <input type="number" id="b2-be-buf" step="0.1" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🎯 Partial Take Profit Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Partial Take Profit</label>
+          <select id="b2-ptp-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Partial TP Trigger (x Risk)</label>
+          <input type="number" id="b2-ptp-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Partial TP Close Vol (%)</label>
+          <input type="number" id="b2-ptp-pct" step="5" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">📊 Strategy Technical Filters</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Tick Velocity Threshold</label>
+          <input type="number" id="b2-tick-thresh" />
+        </div>
+        <div class="b-input">
+          <label>Max Spread Guard (Pips)</label>
+          <input type="number" id="b2-spread" step="0.1" />
+        </div>
+      </div>
+      
+      <button class="btn-save-bot" onclick="saveBotConfig(2)">Save Bot 2 Settings</button>
+    </div>
+    
+    <div class="card-actions">
+      <button class="btn-start" id="btn-2" onclick="toggleBot(2)">▶ START</button>
+      <button class="btn-bt-shortcut" onclick="openBacktestForBot(2)">📊 Backtest</button>
+      <button class="btn-close-shortcut" onclick="manualCloseBotTrades(2)" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">✋ Close Trade</button>
+    </div>
+  </div>
+
+  <!-- BOT 3 -->
+  <div class="bot-card" id="card-3">
+    <div class="card-header">
+      <div class="card-title-row">
+        <span class="bot-num">03</span>
+        <div>
+          <div class="bot-name" style="display:flex; align-items:center; gap:6px;">
+            DOM Hybrid
+            <button class="btn-info-icon" onclick="openBotInfoModal(3)" title="Bot 3 Strategy Architecture &amp; Mechanics">ℹ️ Info</button>
+          </div>
+          <span class="strategy-badge dom" id="b3-strat-tag">Level 2 DOM</span>
+        </div>
+      </div>
+      <div class="card-top-actions">
+        <button class="btn-gear" onclick="toggleBotSettings(3)" title="Bot 3 Settings">⚙ Settings</button>
+      </div>
+    </div>
+
+    <!-- Bot 3 Operational Info Drawer -->
+    <div class="bot-info-drawer" id="bot-info-3" style="display:none; background:rgba(15,23,42,0.9); border:1px solid rgba(168,85,247,0.3); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:11px; color:#cbd5e1; line-height:1.45;">
+      <div style="font-weight:bold; color:#c084fc; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center;">
+        <span>📖 Bot 3: Order Book (Level 2 DOM) &amp; Anti-Martingale Hybrid</span>
+        <span style="font-size:9px; color:#94a3b8; font-family:monospace;">Magic: 202603</span>
+      </div>
+      <p style="margin-bottom:6px;"><strong>Core Concept:</strong> Combines micro-tick flow with real-time Level 2 Market Depth imbalance. Verifies that momentum surges are backed by genuine liquidity walls before executing.</p>
+      <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; margin-bottom:6px;">
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Signal Trigger:</strong> Order book Bid/Ask ratio &gt; 1.8 across top 5 depth levels with supporting resting liquidity wall.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Recovery Model:</strong> Anti-Martingale (increases stake 1.2x on wins to compound streaks, resets immediately on loss).</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Exit &amp; Risk:</strong> Structural Stop Loss placed behind primary order wall; Target R:R 2.1:1 to 2.5:1.</span>
+      </div>
+      <button onclick="openBotInfoModal(3)" style="background:rgba(168,85,247,0.15); border:1px solid #c084fc; color:#c084fc; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;">📖 View Full Deep-Dive Manual</button>
+    </div>
+    
+    <div class="status-row">
+      <span class="status-badge" id="status-3">IDLE</span>
+      <span class="open-trades-badge" id="open-3">0 open</span>
+    </div>
+    
+    <div class="stats-grid-6">
+      <div class="stat">
+        <span class="stat-label">P&amp;L</span>
+        <span class="stat-value pnl-val" id="pnl-3">$0.00</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Win Rate</span>
+        <span class="stat-value" id="wr-3">0%</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">W / L</span>
+        <span class="stat-value" id="wl-3" style="color:#4ade80;">0 / 0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Trades</span>
+        <span class="stat-value" id="trades-3">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Step</span>
+        <span class="stat-value step-val" id="step-3">1</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Stake</span>
+        <span class="stat-value" id="stake-3">$0.50</span>
+      </div>
+    </div>
+    
+    <div class="step-bar-wrap">
+      <div class="step-bar" id="stepbar-3">
+        <div class="step-fill" id="stepfill-3" style="width:33.3%"></div>
+      </div>
+      <span class="circuit-hits" id="cb-3">CB hits: 0</span>
+    </div>
+    
+    <div class="signal-box">
+      <span class="signal-label">Signal:</span>
+      <span class="signal-text" id="sig-3">—</span>
+    </div>
+    
+    <!-- Bot 3 Granular Settings Drawer -->
+    <div class="bot-settings-drawer" id="bot-settings-3" style="display:none;">
+      <div class="bot-settings-header">🛠 Bot 3 Internal Trading Engine Parameters</div>
+      
+      <div class="settings-subgroup-title">🎯 Risk &amp; Recovery Engine</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Base Stake ($)</label>
+          <input type="number" id="b3-base-stake" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Target R:R Ratio</label>
+          <input type="number" id="b3-target-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Martingale / Anti-Martingale</label>
+          <select id="b3-use-mart">
+            <option value="false">Disabled (Flat Risk)</option>
+            <option value="true">Enabled (Multiplied on Loss)</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Multiplier Rate</label>
+          <input type="number" id="b3-mart-mult" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Max Recovery Steps</label>
+          <input type="number" id="b3-max-steps" />
+        </div>
+        <div class="b-input">
+          <label>Post-Trade Cooldown (sec)</label>
+          <input type="number" id="b3-cooldown" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🛡️ Trailing Stop &amp; Breakeven Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Dynamic Trailing Stop</label>
+          <select id="b3-trail-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Trailing ATR Multiplier</label>
+          <input type="number" id="b3-trail-mult" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Breakeven Trigger (x Risk)</label>
+          <input type="number" id="b3-be-trigger" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Breakeven Stop</label>
+          <select id="b3-be-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Breakeven Profit Buffer (Pips)</label>
+          <input type="number" id="b3-be-buf" step="0.1" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🎯 Partial Take Profit Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Partial Take Profit</label>
+          <select id="b3-ptp-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Partial TP Trigger (x Risk)</label>
+          <input type="number" id="b3-ptp-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Partial TP Close Vol (%)</label>
+          <input type="number" id="b3-ptp-pct" step="5" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">📊 Strategy Technical Filters</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>DOM Imbalance Ratio</label>
+          <input type="number" id="b3-imb-ratio" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Depth Levels Scanned</label>
+          <input type="number" id="b3-depth-lvls" />
+        </div>
+        <div class="b-input">
+          <label>Wall Min Volume</label>
+          <input type="number" id="b3-wall-min" />
+        </div>
+        <div class="b-input">
+          <label>Max Spread Guard (Pips)</label>
+          <input type="number" id="b3-spread" step="0.1" />
+        </div>
+      </div>
+      
+      <button class="btn-save-bot" onclick="saveBotConfig(3)">Save Bot 3 Settings</button>
+    </div>
+    
+    <div class="card-actions">
+      <button class="btn-start" id="btn-3" onclick="toggleBot(3)">▶ START</button>
+      <button class="btn-bt-shortcut" onclick="openBacktestForBot(3)">📊 Backtest</button>
+      <button class="btn-close-shortcut" onclick="manualCloseBotTrades(3)" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">✋ Close Trade</button>
+    </div>
+  </div>
+
+  <!-- BOT 4 -->
+  <div class="bot-card" id="card-4">
+    <div class="card-header">
+      <div class="card-title-row">
+        <span class="bot-num">04</span>
+        <div>
+          <div class="bot-name" style="display:flex; align-items:center; gap:6px;">
+            Volatility Flow
+            <button class="btn-info-icon" onclick="openBotInfoModal(4)" title="Bot 4 Strategy Architecture &amp; Mechanics">ℹ️ Info</button>
+          </div>
+          <span class="strategy-badge atr" id="b4-strat-tag">24H Dynamic ATR</span>
+        </div>
+      </div>
+      <div class="card-top-actions">
+        <button class="btn-gear" onclick="toggleBotSettings(4)" title="Bot 4 Settings">⚙ Settings</button>
+      </div>
+    </div>
+
+    <!-- Bot 4 Operational Info Drawer -->
+    <div class="bot-info-drawer" id="bot-info-4" style="display:none; background:rgba(15,23,42,0.9); border:1px solid rgba(16,185,129,0.3); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:11px; color:#cbd5e1; line-height:1.45;">
+      <div style="font-weight:bold; color:#34d399; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center;">
+        <span>📖 Bot 4: Multi-Timeframe M5/M15 Volatility Flow</span>
+        <span style="font-size:9px; color:#94a3b8; font-family:monospace;">Magic: 202604</span>
+      </div>
+      <p style="margin-bottom:6px;"><strong>Core Concept:</strong> Continuous flow trading system with dual-stage ATR gating. Automatically hibernates (SLEEPING) during flat Asian consolidation and engages when genuine institutional expansion begins.</p>
+      <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; margin-bottom:6px;">
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Signal Trigger:</strong> M15 ATR &gt; Volatility Threshold (1.80) + M5 candle direction aligns with 30s tick flow.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Drawdown Gate:</strong> Real-time account equity monitor liquidates and halts for 24h if drawdown reaches 20%.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Exit &amp; Risk:</strong> Scaled 1.2x–1.4x Martingale sequence up to 10 steps; Target R:R 2.5:1 to 3.0:1.</span>
+      </div>
+      <button onclick="openBotInfoModal(4)" style="background:rgba(16,185,129,0.15); border:1px solid #34d399; color:#34d399; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;">📖 View Full Deep-Dive Manual</button>
+    </div>
+    
+    <div class="status-row">
+      <span class="status-badge" id="status-4">IDLE</span>
+      <span class="open-trades-badge" id="open-4">0 open</span>
+    </div>
+    
+    <div class="stats-grid-6">
+      <div class="stat">
+        <span class="stat-label">P&amp;L</span>
+        <span class="stat-value pnl-val" id="pnl-4">$0.00</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Win Rate</span>
+        <span class="stat-value" id="wr-4">0%</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">W / L</span>
+        <span class="stat-value" id="wl-4" style="color:#4ade80;">0 / 0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Trades</span>
+        <span class="stat-value" id="trades-4">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Step</span>
+        <span class="stat-value step-val" id="step-4">1 / 10</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Stake</span>
+        <span class="stat-value" id="stake-4">$0.25</span>
+      </div>
+    </div>
+    
+    <div class="step-bar-wrap">
+      <div class="step-bar" id="stepbar-4">
+        <div class="step-fill" id="stepfill-4" style="width:10%"></div>
+      </div>
+    </div>
+    
+    <div class="signal-box">
+      <span class="signal-label">Signal:</span>
+      <span class="signal-text" id="sig-4">—</span>
+    </div>
+    
+    <!-- Bot 4 Granular Settings Drawer -->
+    <div class="bot-settings-drawer" id="bot-settings-4" style="display:none;">
+      <div class="bot-settings-header">🛠 Bot 4 Internal Trading Engine Parameters</div>
+      
+      <div class="settings-subgroup-title">🎯 Risk &amp; Recovery Engine</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Base Stake ($)</label>
+          <input type="number" id="b4-base-stake" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Target R:R Ratio</label>
+          <input type="number" id="b4-target-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Martingale</label>
+          <select id="b4-use-mart">
+            <option value="true">Enabled (Multiplied on Loss)</option>
+            <option value="false">Disabled (Flat Risk)</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Martingale Multiplier</label>
+          <input type="number" id="b4-mart-mult" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Max Recovery Steps (10-Step Cap)</label>
+          <input type="number" id="b4-max-steps" />
+        </div>
+        <div class="b-input">
+          <label>Post-Trade Cooldown (sec)</label>
+          <input type="number" id="b4-cooldown" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🛡️ Trailing Stop &amp; Breakeven Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Dynamic Trailing Stop</label>
+          <select id="b4-trail-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Trailing ATR Multiplier</label>
+          <input type="number" id="b4-trail-mult" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Breakeven Trigger (x Risk)</label>
+          <input type="number" id="b4-be-trigger" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Breakeven Stop</label>
+          <select id="b4-be-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Breakeven Profit Buffer (Pips)</label>
+          <input type="number" id="b4-be-buf" step="0.1" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🎯 Partial Take Profit Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Partial Take Profit</label>
+          <select id="b4-ptp-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Partial TP Trigger (x Risk)</label>
+          <input type="number" id="b4-ptp-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Partial TP Close Vol (%)</label>
+          <input type="number" id="b4-ptp-pct" step="5" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">📊 Strategy Technical Filters</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>ATR Filter Threshold (M15)</label>
+          <input type="number" id="b4-atr-thresh" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Max Drawdown Limit (%)</label>
+          <input type="number" id="b4-max-dd" step="1" />
+        </div>
+        <div class="b-input">
+          <label>Max Spread Guard (Pips)</label>
+          <input type="number" id="b4-spread" step="0.1" />
+        </div>
+      </div>
+      
+      <button class="btn-save-bot" onclick="saveBotConfig(4)">Save Bot 4 Settings</button>
+    </div>
+    
+    <div class="card-actions">
+      <button class="btn-start" id="btn-4" onclick="toggleBot(4)">▶ START</button>
+      <button class="btn-bt-shortcut" onclick="openBacktestForBot(4)">📊 Backtest</button>
+      <button class="btn-close-shortcut" onclick="manualCloseBotTrades(4)" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">✋ Close Trade</button>
+    </div>
+  </div>
+
+  <!-- BOT 5 -->
+  <div class="bot-card" id="card-5">
+    <div class="card-header">
+      <div class="card-title-row">
+        <span class="bot-num">05</span>
+        <div>
+          <div class="bot-name" style="display:flex; align-items:center; gap:6px;">
+            FVG Sweep
+            <button class="btn-info-icon" onclick="openBotInfoModal(5)" title="Bot 5 Strategy Architecture &amp; Mechanics">ℹ️ Info</button>
+          </div>
+          <span class="strategy-badge atr" id="b5-strat-tag">H4 FVG Liquidity</span>
+        </div>
+      </div>
+      <div class="card-top-actions">
+        <button class="btn-gear" onclick="toggleBotSettings(5)" title="Bot 5 Settings">⚙ Settings</button>
+      </div>
+    </div>
+
+    <!-- Bot 5 Operational Info Drawer -->
+    <div class="bot-info-drawer" id="bot-info-5" style="display:none; background:rgba(15,23,42,0.9); border:1px solid rgba(14,165,233,0.3); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:11px; color:#cbd5e1; line-height:1.45;">
+      <div style="font-weight:bold; color:#38bdf8; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center;">
+        <span>📖 Bot 5: Fair Value Gap (FVG) Liquidity Sweep</span>
+        <span style="font-size:9px; color:#94a3b8; font-family:monospace;">Magic: 202605</span>
+      </div>
+      <p style="margin-bottom:6px;"><strong>Core Concept:</strong> Targets institutional trend continuation by entering on the retest of a 3-candle Fair Value Gap (imbalance), aligned with the macro H4 50-EMA trend slope.</p>
+      <div style="background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:6px; margin-bottom:6px;">
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Signal Trigger:</strong> Price re-enters M15 3-candle gap: Candle 3 Low &gt; Candle 1 High (BUY) or Candle 3 High &lt; Candle 1 Low (SELL).</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Macro Trend Gate:</strong> H4 Close relative to H4 EMA(50) and EMA slope must confirm direction.</span>
+        <span style="color:#94a3b8; font-size:10px; display:block;"><strong>Exit &amp; Risk:</strong> Stop Loss placed beyond FVG extreme candle + ATR buffer; Target R:R 2.1:1 to 2.5:1 with Trailing Stop.</span>
+      </div>
+      <button onclick="openBotInfoModal(5)" style="background:rgba(14,165,233,0.15); border:1px solid #38bdf8; color:#38bdf8; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;">📖 View Full Deep-Dive Manual</button>
+    </div>
+
+    <div class="status-row">
+      <span class="status-badge" id="status-5">IDLE</span>
+      <span class="open-trades-badge" id="open-5">0 open</span>
+    </div>
+
+    <div class="stats-grid-6">
+      <div class="stat">
+        <span class="stat-label">P&amp;L</span>
+        <span class="stat-value pnl-val" id="pnl-5">$0.00</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Win Rate</span>
+        <span class="stat-value" id="wr-5">0%</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">W / L</span>
+        <span class="stat-value" id="wl-5" style="color:#4ade80;">0 / 0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Trades</span>
+        <span class="stat-value" id="trades-5">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Step</span>
+        <span class="stat-value step-val" id="step-5">1 / 10</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Stake</span>
+        <span class="stat-value" id="stake-5">$0.25</span>
+      </div>
+    </div>
+
+    <div class="step-bar-wrap">
+      <div class="step-bar" id="stepbar-5">
+        <div class="step-fill" id="stepfill-5" style="width:10%"></div>
+      </div>
+    </div>
+
+    <div class="signal-box">
+      <span class="signal-label">Signal:</span>
+      <span class="signal-text" id="sig-5">—</span>
+    </div>
+
+    <!-- Bot 5 Granular Settings Drawer -->
+    <div class="bot-settings-drawer" id="bot-settings-5" style="display:none;">
+      <div class="bot-settings-header">🛠 Bot 5 Internal Trading Engine Parameters</div>
+
+      <div class="settings-subgroup-title">🎯 Risk &amp; Recovery Engine</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Base Stake ($)</label>
+          <input type="number" id="b5-base-stake" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Target R:R Ratio</label>
+          <input type="number" id="b5-target-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Martingale</label>
+          <select id="b5-use-mart">
+            <option value="true">Enabled (Multiplied on Loss)</option>
+            <option value="false">Disabled (Flat Risk)</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Martingale Multiplier</label>
+          <input type="number" id="b5-mart-mult" step="0.05" />
+        </div>
+        <div class="b-input">
+          <label>Max Recovery Steps (10-Step Cap)</label>
+          <input type="number" id="b5-max-steps" />
+        </div>
+        <div class="b-input">
+          <label>Post-Trade Cooldown (sec)</label>
+          <input type="number" id="b5-cooldown" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🛡️ Trailing Stop &amp; Breakeven Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Dynamic Trailing Stop</label>
+          <select id="b5-trail-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Trailing ATR Multiplier</label>
+          <input type="number" id="b5-trail-mult" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Breakeven Trigger (x Risk)</label>
+          <input type="number" id="b5-be-trigger" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Enable Breakeven Stop</label>
+          <select id="b5-be-enable">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Breakeven Profit Buffer (Pips)</label>
+          <input type="number" id="b5-be-buf" step="0.1" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">🎯 Partial Take Profit Controls</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>Enable Partial Take Profit</label>
+          <select id="b5-ptp-enable">
+            <option value="false">Disabled</option>
+            <option value="true">Enabled</option>
+          </select>
+        </div>
+        <div class="b-input">
+          <label>Partial TP Trigger (x Risk)</label>
+          <input type="number" id="b5-ptp-rr" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Partial TP Close Vol (%)</label>
+          <input type="number" id="b5-ptp-pct" step="5" />
+        </div>
+      </div>
+
+      <div class="settings-subgroup-title">📊 Strategy Technical Filters (FVG)</div>
+      <div class="bot-settings-grid">
+        <div class="b-input">
+          <label>H4 EMA Trend Period</label>
+          <input type="number" id="b5-h4-ema" step="5" />
+        </div>
+        <div class="b-input">
+          <label>ATR SL Buffer Multiplier</label>
+          <input type="number" id="b5-atr-buf" step="0.1" />
+        </div>
+        <div class="b-input">
+          <label>Max Spread Guard (Pips)</label>
+          <input type="number" id="b5-spread" step="0.1" />
+        </div>
+      </div>
+
+      <button class="btn-save-bot" onclick="saveBotConfig(5)">Save Bot 5 Settings</button>
+    </div>
+
+    <div class="card-actions">
+      <button class="btn-start" id="btn-5" onclick="toggleBot(5)">▶ START</button>
+      <button class="btn-bt-shortcut" onclick="openBacktestForBot(5)">📊 Backtest</button>
+      <button class="btn-close-shortcut" onclick="manualCloseBotTrades(5)" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">✋ Close Trade</button>
+    </div>
+  </div>
+
+
+    <!-- ACTIVITY FEED PANEL -->
+    <div id="activity-panel" class="mt-6 bg-white rounded-[32px] shadow-xl border border-slate-100 overflow-hidden">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                <h2 class="text-sm font-black uppercase tracking-widest text-slate-800">Live Bot Activity</h2>
+            </div>
+            <div class="flex items-center gap-3">
+                <select id="activity-bot-filter" class="text-[10px] font-bold bg-slate-50 border border-slate-200 rounded-lg px-3 py-2" onchange="filterActivity()">
+                    <option value="">All Bots</option>
+                    <option value="1">Bot 1 – Breakout</option>
+                    <option value="2">Bot 2 – Scalper</option>
+                    <option value="3">Bot 3 – DOM</option>
+                    <option value="4">Bot 4 – Flow</option>
+                    <option value="5">Bot 5 – FVG Sweep</option>
+                </select>
+                <button onclick="clearActivity()" class="text-[10px] font-bold text-slate-400 hover:text-red-500 transition">Clear</button>
+            </div>
+        </div>
+        <div id="activity-feed" class="max-h-[400px] overflow-y-auto custom-scrollbar p-4 space-y-1 font-mono text-[11px]">
+            <div class="text-slate-400 text-center py-8">Waiting for bot activity...</div>
+        </div>
+    </div>
+
+    </main>
+
+<!-- ══════════════════ 📊 SESSION QUANTITATIVE ANALYTICS (PER BOT) ══════════════════ -->
+<div class="section-card session-analytics-panel" style="margin-top:24px;">
+  <div class="section-header" onclick="togglePanel('session-analytics-body', 'session-analytics-arrow')">
+    <div class="sec-title" style="display:flex; align-items:center; gap:10px;">
+      <span>📊 Session Performance &amp; Per-Bot Win/Loss Analytics</span>
+      <span id="session-active-tag" style="font-size:11px; padding:2px 8px; border-radius:6px; background:rgba(16,185,129,0.15); color:#10b981; font-weight:bold;">Live Session</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:12px;">
+      <select id="session-select-dropdown" onclick="event.stopPropagation()" onchange="fetchSessionAnalytics(this.value)" style="background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:4px 8px; font-size:11px; font-family:monospace;">
+        <option value="0">Current Active Session</option>
+      </select>
+      <button onclick="event.stopPropagation(); refreshSessionAnalytics();" style="background:#1e293b; color:#38bdf8; border:1px solid rgba(56,189,248,0.3); border-radius:6px; padding:4px 8px; font-size:11px; font-weight:bold; cursor:pointer;">🔄 Refresh</button>
+      <span id="session-analytics-arrow" class="arrow">▼</span>
+    </div>
+  </div>
+  <div class="panel-body" id="session-analytics-body" style="display:block; padding:16px;">
+    <!-- Session Portfolio Overview Cards -->
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:16px;">
+      <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px; text-align:center;">
+        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Session Trades</div>
+        <div id="sa-tot-trades" style="font-size:18px; font-weight:bold; font-family:monospace; color:#f1f5f9; margin-top:2px;">0</div>
+        <div id="sa-tot-open" style="font-size:9px; color:#38bdf8;">0 open</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px; text-align:center;">
+        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Win / Loss Ratio</div>
+        <div id="sa-tot-wl" style="font-size:18px; font-weight:bold; font-family:monospace; color:#4ade80; margin-top:2px;">0W / 0L</div>
+        <div id="sa-tot-wr" style="font-size:9px; color:#94a3b8;">0% win rate</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px; text-align:center;">
+        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Gross Profit</div>
+        <div id="sa-tot-gp" style="font-size:18px; font-weight:bold; font-family:monospace; color:#4ade80; margin-top:2px;">+$0.00</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px; text-align:center;">
+        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Gross Loss</div>
+        <div id="sa-tot-gl" style="font-size:18px; font-weight:bold; font-family:monospace; color:#f87171; margin-top:2px;">-$0.00</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px; text-align:center;">
+        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Net Realized P&amp;L</div>
+        <div id="sa-tot-net" style="font-size:18px; font-weight:bold; font-family:monospace; color:#f1f5f9; margin-top:2px;">$0.00</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px; text-align:center;">
+        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Profit Factor</div>
+        <div id="sa-tot-pf" style="font-size:18px; font-weight:bold; font-family:monospace; color:#f59e0b; margin-top:2px;">0.00</div>
+      </div>
+      <div style="background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px; text-align:center;">
+        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">Traded Volume</div>
+        <div id="sa-tot-vol" style="font-size:18px; font-weight:bold; font-family:monospace; color:#38bdf8; margin-top:2px;">0.00 lots</div>
+      </div>
+    </div>
+
+    <!-- Per-Bot Session Performance Cards Grid -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <span style="font-size:12px; font-weight:bold; color:#cbd5e1; text-transform:uppercase; letter-spacing:0.5px;">🤖 Individual Bot Session Analysis &amp; Win vs Loss Ratios</span>
+      <span style="font-size:11px; color:#94a3b8;">Real-time execution &amp; profitability breakdown</span>
+    </div>
+    <div id="session-bot-cards-grid" class="session-bot-grid">
+      <!-- Populated dynamically with Bot 1 to Bot 5 visual breakdown cards -->
+    </div>
+
+    <!-- Detailed Per-Bot Matrix Table -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px; margin-bottom:8px;">
+      <span style="font-size:12px; font-weight:bold; color:#cbd5e1; text-transform:uppercase; letter-spacing:0.5px;">📋 Quantitative Per-Bot Statistical Matrix</span>
+    </div>
+    <div style="overflow-x:auto; border-radius:8px; border:1px solid #334155;">
+      <table style="width:100%; border-collapse:collapse; font-size:11px; font-family:monospace; text-align:right;">
+        <thead>
+          <tr style="background:#0f172a; border-bottom:1px solid #334155; color:#94a3b8; text-transform:uppercase; font-size:10px;">
+            <th style="text-align:left; padding:9px 12px;">Bot / Strategy</th>
+            <th style="padding:9px 12px;">Trades (C / O)</th>
+            <th style="padding:9px 12px; color:#4ade80;">Wins</th>
+            <th style="padding:9px 12px; color:#f87171;">Losses</th>
+            <th style="padding:9px 12px;">Win Rate %</th>
+            <th style="padding:9px 12px; color:#4ade80;">Gross Profit</th>
+            <th style="padding:9px 12px; color:#f87171;">Gross Loss</th>
+            <th style="padding:9px 12px;">Net P&amp;L</th>
+            <th style="padding:9px 12px;">Profit Factor</th>
+            <th style="padding:9px 12px;">Avg Win / Loss</th>
+            <th style="padding:9px 12px;">Expectancy</th>
+            <th style="padding:9px 12px;">Max Streaks</th>
+            <th style="padding:9px 12px;">Volume</th>
+          </tr>
+        </thead>
+        <tbody id="session-per-bot-tbody">
+          <tr><td colspan="13" style="text-align:center; padding:20px; color:#64748b;">Loading session analytics...</td></tr>
+        </tbody>
+        <tfoot id="session-per-bot-tfoot" style="background:#0f172a; font-weight:bold; border-top:2px solid #334155;">
+          <!-- Populated dynamically -->
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ RUNNING POSITIONS FEED ═══════════════════════ -->
+<div class="table-section">
+  <div class="table-header-row" style="display:flex; justify-between:space-between; align-items:center;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <h3 class="table-title">⚡ Live Open Running Positions (Broker Feed)</h3>
+      <span class="feed-live-tag">● REALTIME WS</span>
+    </div>
+    <button onclick="manualCloseAllTrades()" style="background:#ef4444; color:white; border:none; padding:6px 14px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer; box-shadow:0 2px 8px rgba(239,68,68,0.3); transition:all 0.2s ease;">🚨 CLOSE ALL POSITIONS</button>
+  </div>
+  <div class="table-wrap">
+    <table id="positions-table">
+      <thead>
+        <tr>
+          <th>Ticket</th>
+          <th>Open Time (Broker)</th>
+          <th>Duration</th>
+          <th>Bot / Strategy</th>
+          <th>Symbol</th>
+          <th>Type</th>
+          <th>Lots</th>
+          <th>Open Price</th>
+          <th>Current Price</th>
+          <th>S/L</th>
+          <th>T/P</th>
+          <th>Floating Profit</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="positions-tbody">
+        <tr><td colspan="13" class="empty-row">No open running trades in active account</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<!-- ══════════════════ 🎲 DYNAMIC QUANTITATIVE SIMULATOR & CALCULATOR ══════════════════ -->
+<div class="section-card sim-panel">
+  <div class="section-header" onclick="togglePanel('sim-body', 'sim-arrow')">
+    <div class="sec-title">
+      <span>🎲 Dynamic System Simulation &amp; Risk Survival Calculator</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span class="sim-live-badge">⚡ Interactive Monte-Carlo Engine</span>
+      <span id="sim-arrow" class="arrow">▼</span>
+    </div>
+  </div>
+  <div class="panel-body" id="sim-body" style="display:block;">
+    <p class="sim-desc">Simulate hundreds or thousands of randomized trade runs with your exact R:R, Martingale multipliers, and market volatility filters to visualize <strong>drawdown curves, margin call risks, and losing streak frequencies</strong> in real-time.</p>
+    
+    <!-- Simulation Live Stats Header -->
+    <div class="sim-stat-strip">
+      <div class="sim-stat-card">
+        <span class="sim-s-label">Survival Chance</span>
+        <span class="sim-s-val positive" id="sim-survival-val">100.0%</span>
+      </div>
+      <div class="sim-stat-card">
+        <span class="sim-s-label">Peak Drawdown</span>
+        <span class="sim-s-val negative" id="sim-dd-val">-0.0%</span>
+      </div>
+      <div class="sim-stat-card">
+        <span class="sim-s-label">Final Capital</span>
+        <span class="sim-s-val positive" id="sim-capital-val">$100.00</span>
+      </div>
+      <div class="sim-stat-card">
+        <span class="sim-s-label">Max Loss Streak Encountered</span>
+        <span class="sim-s-val" id="sim-max-streak-val">0</span>
+      </div>
+      <div class="sim-stat-card">
+        <span class="sim-s-label">Total Simulated Runs</span>
+        <span class="sim-s-val" id="sim-total-runs-val">100</span>
+      </div>
+    </div>
+
+    <!-- Live Trail Chart -->
+    <div class="sim-chart-wrap">
+      <div class="sim-chart-top">
+        <span class="sim-chart-label" id="sim-live-price-label">$100.00</span>
+        <div class="sim-chart-actions">
+          <span class="margin-call-indicator">🔴 Margin Call Zone (&lt;$20.00)</span>
+          <button class="btn-sim-play" id="btn-sim-play" onclick="toggleSimAnimation()">⏸ Pause Trail</button>
+          <button class="btn-sim-rerun" onclick="runSimulation()">🔄 Re-Simulate</button>
+        </div>
+      </div>
+      <div style="position: relative; height: 260px; width: 100%;">
+        <canvas id="simChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Dynamic Sliders & Controls -->
+    <div class="sim-controls-grid">
+      <div class="sim-control-box">
+        <div class="sim-ctrl-label-row">
+          <span>Martingale Multiplier</span>
+          <span class="sim-ctrl-val" id="val-sim-mart">1.4x</span>
+        </div>
+        <input type="range" id="slider-sim-mart" min="1.0" max="2.5" step="0.05" value="1.4" oninput="updateSimParam('mart', this.value)" />
+      </div>
+
+      <div class="sim-control-box">
+        <div class="sim-ctrl-label-row">
+          <span>Risk-Reward Target</span>
+          <span class="sim-ctrl-val" id="val-sim-rr">1:3.0</span>
+        </div>
+        <input type="range" id="slider-sim-rr" min="1.0" max="5.0" step="0.1" value="3.0" oninput="updateSimParam('rr', this.value)" />
+      </div>
+
+      <div class="sim-control-box">
+        <div class="sim-ctrl-label-row">
+          <span>Number of Simulated Runs</span>
+          <span class="sim-ctrl-val" id="val-sim-runs">150 Runs</span>
+        </div>
+        <input type="range" id="slider-sim-runs" min="20" max="500" step="10" value="150" oninput="updateSimParam('runs', this.value)" />
+      </div>
+
+      <div class="sim-control-box">
+        <div class="sim-ctrl-label-row">
+          <span>Starting Stake ($)</span>
+          <span class="sim-ctrl-val" id="val-sim-stake">$0.50</span>
+        </div>
+        <input type="range" id="slider-sim-stake" min="0.10" max="5.0" step="0.10" value="0.50" oninput="updateSimParam('stake', this.value)" />
+      </div>
+    </div>
+
+    <!-- Volatility Filter Selector & Streak Probabilities -->
+    <div class="sim-bottom-row">
+      <div class="sim-vol-filter-box">
+        <span class="filter-title">Market Volatility Environment:</span>
+        <div class="vol-btn-group">
+          <button class="vol-btn" id="vol-agg" onclick="setVolFilter('aggressive')">Aggressive (High Choppiness)</button>
+          <button class="vol-btn active" id="vol-bal" onclick="setVolFilter('balanced')">Balanced (Normal Flow)</button>
+          <button class="vol-btn" id="vol-con" onclick="setVolFilter('conservative')">Conservative (Clean Trends)</button>
+        </div>
+      </div>
+
+      <div class="sim-streak-summary-box">
+        <span class="filter-title">Streak Occurrence Probability in this Run:</span>
+        <div class="streak-chips-list" id="sim-streak-chips">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ DEEP LOSING STREAK & BALANCE ANALYTICS ══════════════════ -->
+<div class="section-card streak-analytics-panel">
+  <div class="section-header" onclick="togglePanel('streak-body', 'streak-arrow')">
+    <div class="sec-title">
+      <span>📉 Deep History: Losing Streak Distributions &amp; Cumulative Run Analytics</span>
+    </div>
+    <span id="streak-arrow" class="arrow">▼</span>
+  </div>
+  <div class="panel-body" id="streak-body" style="display:block;">
+    <div class="streak-filter-row">
+      <div class="table-filters">
+        <button class="filter-btn active" onclick="filterStreakAnalytics(0, this)">All Combined</button>
+        <button class="filter-btn" onclick="filterStreakAnalytics(1, this)">Bot 1</button>
+        <button class="filter-btn" onclick="filterStreakAnalytics(2, this)">Bot 2</button>
+        <button class="filter-btn" onclick="filterStreakAnalytics(3, this)">Bot 3</button>
+        <button class="filter-btn" onclick="filterStreakAnalytics(4, this)">Bot 4</button>
+        <button class="filter-btn" onclick="filterStreakAnalytics(5, this)">Bot 5</button>
+      </div>
+      <button class="btn-refresh-analytics" onclick="refreshStreakAnalytics()">🔄 Refresh Analytics</button>
+    </div>
+
+    <div class="bt-stats-overview" style="margin-top:14px;">
+      <div class="bt-stat-box">
+        <div class="bt-label">Max Consecutive Losses</div>
+        <div class="bt-val negative" id="stk-max">0</div>
+      </div>
+      <div class="bt-stat-box">
+        <div class="bt-label">Current Active Loss Streak</div>
+        <div class="bt-val" id="stk-current">0</div>
+      </div>
+      <div class="bt-stat-box">
+        <div class="bt-label">Average Streak Length</div>
+        <div class="bt-val" id="stk-avg">0.0</div>
+      </div>
+      <div class="bt-stat-box">
+        <div class="bt-label">Total Completed Trades</div>
+        <div class="bt-val" id="stk-total">0</div>
+      </div>
+    </div>
+
+    <div class="analytics-charts-grid">
+      <div class="chart-sub-box">
+        <div class="chart-title">Frequency of Losing Streak Lengths (Distribution)</div>
+        <div style="position: relative; height:240px; width:100%;">
+          <canvas id="streakFreqChart"></canvas>
+        </div>
+      </div>
+      <div class="chart-sub-box">
+        <div class="chart-title">Cumulative Balance Trajectory per Real Trade Run ($)</div>
+        <div style="position: relative; height:240px; width:100%;">
+          <canvas id="balanceProgressionChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ REAL BACKTESTING SUITE ═══════════════════════ -->
+<div class="section-card backtest-panel">
+  <div class="section-header" onclick="togglePanel('bt-body', 'bt-arrow')">
+    <div class="sec-title">
+      <span>📈 Quantitative Backtest Engine (Real Historical Broker Data)</span>
+      <span class="data-badge" id="bt-data-badge"></span>
+    </div>
+    <span id="bt-arrow" class="arrow">▼</span>
+  </div>
+  <div class="panel-body" id="bt-body" style="display:block;">
+    
+    <!-- Row 1: Core Controls -->
+    <div class="bt-controls-grid">
+      <div class="input-group">
+        <label>Strategy / Bot</label>
+        <select id="bt-bot-id" onchange="onBotChange()">
+          <option value="1">Bot 1: Breakout Trend</option>
+          <option value="2">Bot 2: Capped Scalper</option>
+          <option value="3">Bot 3: DOM Hybrid</option>
+          <option value="4">Bot 4: Volatility Flow</option>
+          <option value="5">Bot 5: FVG Sweep</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Symbol</label>
+        <input type="text" id="bt-symbol" value="XAUUSD" />
+      </div>
+      <div class="input-group">
+        <label>Timeframe</label>
+        <select id="bt-timeframe">
+          <option value="M1">M1 (1 Min)</option>
+          <option value="M5">M5 (5 Min)</option>
+          <option value="M15" selected>M15 (15 Min)</option>
+          <option value="M30">M30 (30 Min)</option>
+          <option value="H1">H1 (1 Hour)</option>
+          <option value="H4">H4 (4 Hour)</option>
+          <option value="D1">D1 (Daily)</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Start Date</label>
+        <input type="date" id="bt-from" />
+      </div>
+      <div class="input-group">
+        <label>End Date</label>
+        <input type="date" id="bt-to" />
+      </div>
+      <div class="input-group">
+        <label>Initial Balance ($)</label>
+        <input type="number" id="bt-init-bal" value="100.00" step="10" min="1" />
+      </div>
+    </div>
+
+    <!-- Row 2: Parameter Overrides (collapsible) -->
+    <div class="bt-overrides-section">
+      <div class="bt-override-header" onclick="togglePanel('bt-overrides-body', 'bt-override-arrow')">
+        <span class="override-title">⚙️ Parameter Overrides</span>
+        <span id="bt-override-arrow" class="arrow" style="font-size:10px">▶</span>
+      </div>
+      <div id="bt-overrides-body" style="display:none;">
+        <div class="bt-controls-grid">
+          <div class="input-group">
+            <label>Base Stake ($)</label>
+            <input type="number" id="ov-stake" value="" step="0.10" min="0.01" placeholder="Use config default" />
+          </div>
+          <div class="input-group">
+            <label>Target R:R</label>
+            <input type="number" id="ov-rr" value="" step="0.1" min="0.5" max="20" placeholder="Use config default" />
+          </div>
+          <div class="input-group">
+            <label>Start Hour (UTC)</label>
+            <input type="number" id="ov-start-h" value="" min="0" max="23" placeholder="Use config default" />
+          </div>
+          <div class="input-group">
+            <label>End Hour (UTC)</label>
+            <input type="number" id="ov-end-h" value="" min="0" max="23" placeholder="Use config default" />
+          </div>
+          <div class="input-group" id="ov-tp-group">
+            <label>Partial TP %</label>
+            <input type="number" id="ov-partial-pct" value="" min="10" max="90" placeholder="Use config default" />
+          </div>
+          <div class="input-group" id="ov-trail-group">
+            <label>Trailing ATR Mult</label>
+            <input type="number" id="ov-trail" value="" step="0.1" min="0.5" max="5" placeholder="Use config default" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 3: Monte Carlo + Run Button -->
+    <div class="bt-action-row">
+      <div class="bt-mc-toggle">
+        <label class="toggle-label">
+          <input type="checkbox" id="bt-mc-enabled" />
+          <span class="toggle-slider"></span>
+          Monte Carlo
+        </label>
+        <input type="number" id="bt-mc-sims" value="1000" min="100" max="10000" step="100" class="mc-sims-input" title="Simulations" />
+      </div>
+      <button class="btn-run-bt" id="btn-run-bt" onclick="executeBacktest()">🚀 Run Backtest</button>
+    </div>
+
+    <div id="bt-spinner" class="spinner-msg" style="display:none;">⏳ Fetching historical data & running simulation...</div>
+
+    <!-- Results -->
+    <div id="bt-results-container" style="display:none; margin-top:20px;">
+      
+      <!-- Primary Stats -->
+      <div class="bt-stats-overview">
+        <div class="bt-stat-box bt-stat-primary">
+          <div class="bt-label">Net Return</div>
+          <div class="bt-val pnl-val" id="btr-net">$0.00 (+0.0%)</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Total Trades</div>
+          <div class="bt-val" id="btr-trades">0</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Win Rate</div>
+          <div class="bt-val" id="btr-wr">0.0%</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Profit Factor</div>
+          <div class="bt-val" id="btr-pf">0.00</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Max Drawdown</div>
+          <div class="bt-val negative" id="btr-dd">0.0% ($0.00)</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Sharpe Ratio</div>
+          <div class="bt-val" id="btr-sharpe">0.00</div>
+        </div>
+      </div>
+
+      <!-- Extended Stats -->
+      <div class="bt-stats-overview bt-stats-secondary">
+        <div class="bt-stat-box">
+          <div class="bt-label">Sortino</div>
+          <div class="bt-val" id="btr-sortino">0.00</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Calmar</div>
+          <div class="bt-val" id="btr-calmar">0.00</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">CAGR</div>
+          <div class="bt-val" id="btr-cagr">0.0%</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Expectancy</div>
+          <div class="bt-val" id="btr-expect">$0.00</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Win / Loss Streak</div>
+          <div class="bt-val" id="btr-streaks">0 / 0</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Avg Trade Duration</div>
+          <div class="bt-val" id="btr-duration">0 bars</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Data Source</div>
+          <div class="bt-val" id="btr-source">—</div>
+        </div>
+        <div class="bt-stat-box">
+          <div class="bt-label">Bars Used</div>
+          <div class="bt-val" id="btr-bars">0</div>
+        </div>
+      </div>
+
+      <!-- Equity Curve -->
+      <div class="chart-container" style="position: relative; height:320px; width:100%; margin-top:20px;">
+        <canvas id="equityChart"></canvas>
+      </div>
+
+      <!-- Monte Carlo Results -->
+      <div id="bt-mc-results" style="display:none; margin-top:20px;">
+        <div class="bt-section-title">🎲 Monte Carlo Simulation Results</div>
+        <div class="bt-stats-overview bt-stats-secondary">
+          <div class="bt-stat-box">
+            <div class="bt-label">Probability of Profit</div>
+            <div class="bt-val" id="mc-prob">0%</div>
+          </div>
+          <div class="bt-stat-box">
+            <div class="bt-label">Median Final Balance</div>
+            <div class="bt-val" id="mc-median">$0</div>
+          </div>
+          <div class="bt-stat-box">
+            <div class="bt-label">Worst 5%</div>
+            <div class="bt-val negative" id="mc-worst">$0</div>
+          </div>
+          <div class="bt-stat-box">
+            <div class="bt-label">Best 5%</div>
+            <div class="bt-val positive" id="mc-best">$0</div>
+          </div>
+          <div class="bt-stat-box">
+            <div class="bt-label">Max DD (Mean)</div>
+            <div class="bt-val negative" id="mc-dd-mean">$0</div>
+          </div>
+          <div class="bt-stat-box">
+            <div class="bt-label">Max DD (Worst 5%)</div>
+            <div class="bt-val negative" id="mc-dd-worst">$0</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="bt-notes" class="bt-notes-box"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ CLOSED TRADE HISTORY ══════════════════════ -->
+<div class="table-section">
+  <div class="table-header-row" style="flex-wrap:wrap; gap:8px;">
+    <h3 class="table-title">📋 Closed Trade History (Database Log)</h3>
+    <div class="table-filters">
+      <button class="filter-btn active" onclick="filterTrades(0, this)">All</button>
+      <button class="filter-btn" onclick="filterTrades(1, this)">Bot 1</button>
+      <button class="filter-btn" onclick="filterTrades(2, this)">Bot 2</button>
+      <button class="filter-btn" onclick="filterTrades(3, this)">Bot 3</button>
+      <button class="filter-btn" onclick="filterTrades(4, this)">Bot 4</button>
+      <button class="filter-btn" onclick="filterTrades(5, this)">Bot 5</button>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; margin-left:auto; flex-wrap:wrap;">
+      <label style="font-size:11px; color:var(--text-muted); white-space:nowrap;">Session:</label>
+      <select id="session-select" onchange="onSessionChange(this.value)"
+        style="background:var(--card); color:var(--text); border:1px solid var(--border); padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">
+        <option value="0">▶ Current Session</option>
+      </select>
+      <button onclick="downloadSessionReport()"
+        style="background:#3b82f6; color:white; border:none; padding:5px 12px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">
+        ⬇ Download Report
+      </button>
+      <button onclick="resetSession()"
+        style="background:#f59e0b; color:#000; border:none; padding:5px 12px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;">
+        🔄 Reset Session
+      </button>
+      <button onclick="purgeDatabaseHistory()"
+        style="background:#ef4444; color:white; border:none; padding:5px 12px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap;" title="Permanently delete all old ghost/archived trades from database">
+        🗑️ Purge DB
+      </button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table id="trades-table">
+      <thead>
+        <tr>
+          <th>Open Time (Broker)</th>
+          <th>Close Time (Broker)</th>
+          <th>Duration</th>
+          <th>Bot</th>
+          <th>Dir</th>
+          <th>Entry</th>
+          <th>Exit</th>
+          <th>Vol</th>
+          <th>Step</th>
+          <th>P&amp;L</th>
+          <th>Status</th>
+          <th>Exit Reason</th>
+        </tr>
+      </thead>
+      <tbody id="trades-tbody">
+        <tr><td colspan="12" class="empty-row">No closed trades logged yet</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════════ ACCOUNT CREDENTIALS MODAL ══════════════════ -->
+<div id="account-modal" class="modal-overlay" style="display:none;">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>🔑 Broker Account Configuration</h3>
+      <span class="modal-close" onclick="closeAccountModal()">✕</span>
+    </div>
+    <div class="modal-body">
+      <div class="acc-category-box">
+        <h4>🟢 Demo Account Details</h4>
+        <div class="acc-form-grid">
+          <div class="input-group">
+            <label>MT5 Login ID</label>
+            <input type="number" id="acc-demo-login" placeholder="e.g. 5012345" />
+          </div>
+          <div class="input-group">
+            <label>MT5 Password</label>
+            <input type="password" id="acc-demo-pass" placeholder="Password" />
+          </div>
+          <div class="input-group">
+            <label>Broker Server</label>
+            <input type="text" id="acc-demo-server" placeholder="e.g. MetaQuotes-Demo" />
+          </div>
+        </div>
+      </div>
+      
+      <div class="acc-category-box">
+        <h4>🔴 Real / Live Account Details</h4>
+        <div class="acc-form-grid">
+          <div class="input-group">
+            <label>MT5 Real Login ID</label>
+            <input type="number" id="acc-live-login" placeholder="e.g. 1009876" />
+          </div>
+          <div class="input-group">
+            <label>MT5 Real Password</label>
+            <input type="password" id="acc-live-pass" placeholder="Live Password" />
+          </div>
+          <div class="input-group">
+            <label>Broker Live Server</label>
+            <input type="text" id="acc-live-server" placeholder="e.g. ICMarketsSC-Live01" />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-save" onclick="saveAccountCredentials()">💾 Save Account Settings</button>
+      <span id="acc-save-msg" class="save-feedback"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ BOT QUANTITATIVE STRATEGY GUIDE MODAL ══════════════════ -->
+<div id="bot-strategy-modal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) closeBotInfoModal()">
+  <div class="modal-card-large">
+    <div class="modal-header" style="padding:16px 24px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size:22px;">🤖</span>
+        <div>
+          <h3 style="font-size:16px; font-weight:800; color:#f8fafc; margin:0;">Bot Strategy Architecture &amp; Operations Manual</h3>
+          <span style="font-size:11px; color:#94a3b8;">Detailed mathematical logic, technical indicators, entry triggers, filters &amp; risk models</span>
+        </div>
+      </div>
+      <span class="modal-close" onclick="closeBotInfoModal()" style="font-size:20px; cursor:pointer;">✕</span>
+    </div>
+    
+    <!-- Tab Selector -->
+    <div class="modal-tabs">
+      <button class="modal-tab-btn active" id="tab-btn-1" onclick="switchBotModalTab(1)">Bot 1: Breakout Trend</button>
+      <button class="modal-tab-btn" id="tab-btn-2" onclick="switchBotModalTab(2)">Bot 2: Capped Scalper</button>
+      <button class="modal-tab-btn" id="tab-btn-3" onclick="switchBotModalTab(3)">Bot 3: DOM Hybrid</button>
+      <button class="modal-tab-btn" id="tab-btn-4" onclick="switchBotModalTab(4)">Bot 4: Volatility Flow</button>
+      <button class="modal-tab-btn" id="tab-btn-5" onclick="switchBotModalTab(5)">Bot 5: FVG Sweep</button>
+    </div>
+
+    <!-- Scrollable Content Body -->
+    <div class="modal-content-scroll">
+      <!-- TAB 1: BOT 1 -->
+      <div class="bot-strat-tab-content" id="modal-tab-1" style="display:block;">
+        <div class="strat-card-header">
+          <div>
+            <div class="strat-title">Bot 1 — Donchian Structural Breakout &amp; Trailing Trend</div>
+            <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Trend Following • Multi-Timeframe Confirmation • Pure Risk:Reward Expansion</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="strat-tag-pill" style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid #38bdf8;">Magic: 202601</span>
+            <span class="strat-tag-pill" style="background:rgba(34,197,94,0.15); color:#22c55e; border:1px solid #22c55e;">Timeframe: M15</span>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#38bdf8;">🎯 1. Core Concept &amp; Market Edge</div>
+            <p>Bot 1 is a non-Martingale, pure trend-following engine designed to ride sustained institutional momentum moves in Gold (XAU/USD). It eliminates chop by requiring true structural price breakouts backed by volatility expansion.</p>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#38bdf8;">⚡ 2. Technical Indicators &amp; Entry Signals</div>
+            <ul>
+              <li><strong>Breakout Channel:</strong> M15 Donchian High/Low envelope (default 20 bars).</li>
+              <li><strong>BUY Entry:</strong> M15 Candle Close breaches above the Highest High of past N bars.</li>
+              <li><strong>SELL Entry:</strong> M15 Candle Close breaches below the Lowest Low of past N bars.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#f59e0b;">🛡️ 3. Multi-Stage Technical Filters</div>
+            <ul>
+              <li><strong>ADX Filter (&gt; 22.0):</strong> Blocks false breakout signals in low-momentum choppy consolidation.</li>
+              <li><strong>M15 EMA(50) Trend Gate:</strong> Only takes BUYs when price is above EMA(50) with positive slope; only SELLs below EMA(50).</li>
+              <li><strong>Spread Guard:</strong> Rejects executions if broker spread exceeds threshold (default 2.5 pips).</li>
+            </ul>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#22c55e;">💰 4. Risk, SL/TP &amp; Profit Protection</div>
+            <ul>
+              <li><strong>Stop Loss:</strong> Placed at 2.0x M15 ATR below/above breakout level.</li>
+              <li><strong>Take Profit:</strong> Target 1:2.5 to 1:3.5 Risk:Reward.</li>
+              <li><strong>Dynamic ATR Trailing Stop:</strong> Locks profit as price advances in trend.</li>
+              <li><strong>Breakeven Trigger:</strong> Moves SL to entry + buffer once trade achieves 1.0x initial risk.</li>
+              <li><strong>Partial TP:</strong> Can close 50% volume at 1.5x R:R to bank guaranteed profit.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: BOT 2 -->
+      <div class="bot-strat-tab-content" id="modal-tab-2" style="display:none;">
+        <div class="strat-card-header">
+          <div>
+            <div class="strat-title">Bot 2 — Micro-Tick Velocity Scalper &amp; Hard Circuit Breaker</div>
+            <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Order Flow Momentum • High Turnover • 8-Step Hard Circuit Protection</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="strat-tag-pill" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid #f59e0b;">Magic: 202602</span>
+            <span class="strat-tag-pill" style="background:rgba(34,197,94,0.15); color:#22c55e; border:1px solid #22c55e;">Timeframe: Tick / M1</span>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#f59e0b;">🎯 1. Core Concept &amp; Market Edge</div>
+            <p>Bot 2 capitalizes on high-frequency micro-momentum bursts caused by institutional market orders hitting the tape during peak volatility windows (London/NY overlap).</p>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#f59e0b;">⚡ 2. Real-Time Telemetry &amp; Triggers</div>
+            <ul>
+              <li><strong>Velocity Tracker:</strong> Monitors rolling 200-tick baseline frequency (ticks/sec).</li>
+              <li><strong>Spike Detection:</strong> Triggers when tick velocity exceeds 1.8x baseline speed with consecutive ticks in identical direction.</li>
+              <li><strong>Ultra-Fast Execution:</strong> Instant entry to capture impulse before mean reversion.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#ef4444;">🛡️ 3. Controlled Recovery &amp; Circuit Breaker</div>
+            <ul>
+              <li><strong>Position Scaling:</strong> 1.4x multiplier on loss steps to rapidly recover drawdown upon single win.</li>
+              <li><strong>Hard Step-8 Circuit Breaker:</strong> If step 8 fails, the recovery sequence immediately halts and resets to step 1 to permanently prevent blowout.</li>
+              <li><strong>Post-Trade Cooldown:</strong> Enforces cooldown between scalps.</li>
+            </ul>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#22c55e;">💰 4. Target &amp; Exit Controls</div>
+            <ul>
+              <li><strong>Target R:R:</strong> Fast 2.5:1 to 3.0:1 reward-to-risk ratio.</li>
+              <li><strong>Tight Trailing Stop:</strong> Secures runners when order flow continues.</li>
+              <li><strong>Hard Spread Cap:</strong> Auto-pauses if spread widens beyond safe scalping limit.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: BOT 3 -->
+      <div class="bot-strat-tab-content" id="modal-tab-3" style="display:none;">
+        <div class="strat-card-header">
+          <div>
+            <div class="strat-title">Bot 3 — Level 2 DOM (Depth of Market) &amp; Anti-Martingale Hybrid</div>
+            <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Order Book Imbalance • Liquidity Wall Defense • Profit-Compounding Recovery</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="strat-tag-pill" style="background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid #c084fc;">Magic: 202603</span>
+            <span class="strat-tag-pill" style="background:rgba(34,197,94,0.15); color:#22c55e; border:1px solid #22c55e;">Timeframe: DOM / Tick</span>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#c084fc;">🎯 1. Core Concept &amp; Market Edge</div>
+            <p>Bot 3 inspects the real-time Level 2 Market Depth order book to verify that price momentum is backed by heavy resting liquidity walls (bid/ask absorption) rather than thin-volume spoofing.</p>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#c084fc;">⚡ 2. DOM Imbalance Logic</div>
+            <ul>
+              <li><strong>Depth Ratio:</strong> Calculates Bid-to-Ask volume ratio across top 5–10 order book depth levels.</li>
+              <li><strong>Imbalance Signal:</strong> Enters BUY when Bid Volume &gt; 1.8x Ask Volume; enters SELL when Ask Volume &gt; 1.8x Bid Volume.</li>
+              <li><strong>Wall Confirmation:</strong> Confirms large resting block orders act as price support/resistance.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#22c55e;">📈 3. Anti-Martingale Streak Compounding</div>
+            <ul>
+              <li><strong>Streak Amplification:</strong> On WIN, stake increases 1.2x to aggressively compound winning runs.</li>
+              <li><strong>Instant Risk Reset:</strong> On any single LOSS, stake immediately resets to Base Stake ($0.50), locking previous profits safely.</li>
+            </ul>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#38bdf8;">🛡️ 4. Structural Stop Loss &amp; Target</div>
+            <ul>
+              <li><strong>Stop Loss:</strong> Tightly anchored behind the detected institutional order book wall.</li>
+              <li><strong>Take Profit:</strong> 1:2.2 to 1:2.5 R:R target.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: BOT 4 -->
+      <div class="bot-strat-tab-content" id="modal-tab-4" style="display:none;">
+        <div class="strat-card-header">
+          <div>
+            <div class="strat-title">Bot 4 — 24H Dynamic ATR Multi-Timeframe Volatility Flow</div>
+            <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Volatility Expansion • M5/M15 Dual Alignment • Auto-Sleep Hibernation</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="strat-tag-pill" style="background:rgba(16,185,129,0.15); color:#34d399; border:1px solid #34d399;">Magic: 202604</span>
+            <span class="strat-tag-pill" style="background:rgba(34,197,94,0.15); color:#22c55e; border:1px solid #22c55e;">Timeframe: M5 + M15</span>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#34d399;">🎯 1. Core Concept &amp; Market Edge</div>
+            <p>Bot 4 is a continuous flow engine that dynamically measures market volatility. It automatically enters SLEEPING mode during flat Asian market consolidation and awakens when institutional volatility expands.</p>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#34d399;">⚡ 2. Dual-Stage ATR &amp; Candle Flow</div>
+            <ul>
+              <li><strong>Volatility Gate:</strong> M15 ATR must exceed minimum threshold (1.80) to allow trading.</li>
+              <li><strong>Dual Alignment:</strong> M5 candlestick momentum must strictly match 30-second tick directional velocity.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#ef4444;">🛡️ 3. Safety Guardrails &amp; Equity Gate</div>
+            <ul>
+              <li><strong>Drawdown Safety Halt:</strong> Real-time monitor automatically liquidates trades and halts for 24h if session drawdown touches 20%.</li>
+              <li><strong>10-Step Capped Ladder:</strong> Controlled 1.25x Martingale sequence strictly capped at step 10.</li>
+            </ul>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#22c55e;">💰 4. Dynamic Trailing &amp; Targets</div>
+            <ul>
+              <li><strong>Target R:R:</strong> 2.5:1 to 3.0:1 R:R.</li>
+              <li><strong>ATR Dynamic Trailing:</strong> Trailing stop tightens as volatility contracts.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: BOT 5 -->
+      <div class="bot-strat-tab-content" id="modal-tab-5" style="display:none;">
+        <div class="strat-card-header">
+          <div>
+            <div class="strat-title">Bot 5 — Fair Value Gap (FVG) &amp; SMC Liquidity Sweep</div>
+            <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Smart Money Concepts • Macro H4 Trend Slope • Imbalance Retest Entry</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="strat-tag-pill" style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid #38bdf8;">Magic: 202605</span>
+            <span class="strat-tag-pill" style="background:rgba(34,197,94,0.15); color:#22c55e; border:1px solid #22c55e;">Timeframe: M15 (H4 Macro)</span>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#38bdf8;">🎯 1. Core Concept &amp; Market Edge</div>
+            <p>Bot 5 leverages Smart Money Concepts (SMC) to detect institutional order imbalances (Fair Value Gaps). It enters high-probability trend continuation moves when price sweeps liquidity and retests the 3-candle imbalance zone.</p>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#38bdf8;">⚡ 2. 3-Candle FVG Pattern Logic</div>
+            <ul>
+              <li><strong>Bullish FVG:</strong> Candle 3 Low &gt; Candle 1 High (unmitigated buy-side gap). Enters BUY on retest.</li>
+              <li><strong>Bearish FVG:</strong> Candle 3 High &lt; Candle 1 Low (unmitigated sell-side gap). Enters SELL on retest.</li>
+              <li><strong>Macro H4 Trend Gate:</strong> Price &amp; H4 EMA(50) slope must confirm direction.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="strat-grid-2">
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#22c55e;">💰 3. Stop Loss &amp; Profit Targets</div>
+            <ul>
+              <li><strong>Stop Loss:</strong> Placed beyond FVG extreme swing candle + dynamic ATR safety buffer.</li>
+              <li><strong>Take Profit:</strong> High-expectancy 1:2.5 to 1:3.2 R:R target.</li>
+              <li><strong>Breakeven &amp; Trailing:</strong> Trailing stop automatically secures profit once price passes the initial imbalance extreme.</li>
+            </ul>
+          </div>
+          <div class="strat-box">
+            <div class="strat-box-title" style="color:#f59e0b;">🛡️ 4. Position Sizing &amp; Step Recovery</div>
+            <ul>
+              <li><strong>Step Recovery:</strong> Controlled multiplier up to 10-step cap.</li>
+              <li><strong>Post-Trade Cooldown:</strong> 60s cooldown prevents re-triggering within identical imbalance bar.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js?v=20260828_session_analytics"></script>
+</body>
+</html>
